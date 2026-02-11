@@ -1,0 +1,49 @@
+name: Build Debian ARMEL RootFS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt update
+          sudo apt install -y debootstrap qemu-user-static binfmt-support
+
+      - name: Bootstrap ARMEL (buster)
+        run: |
+          sudo debootstrap \
+            --arch=armel \
+            --foreign \
+            buster \
+            rootfs \
+            http://archive.debian.org/debian
+
+          sudo cp /usr/bin/qemu-arm-static rootfs/usr/bin/
+
+          sudo chroot rootfs \
+            /debootstrap/debootstrap --second-stage
+
+      - name: Fix APT
+        run: |
+          sudo tee rootfs/etc/apt/sources.list <<EOF
+          deb http://archive.debian.org/debian buster main
+          deb http://archive.debian.org/debian-security buster/updates main
+          EOF
+
+          sudo tee rootfs/etc/apt/apt.conf.d/99no-check-valid <<EOF
+          Acquire::Check-Valid-Until "false";
+          EOF
+
+      - name: Pack rootfs
+        run: |
+          sudo tar -C rootfs -czf debian-armel-buster.tar.gz .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debian-armel-buster
+          path: debian-armel-buster.tar.gz
